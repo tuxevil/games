@@ -100,4 +100,21 @@ const GAMES = [
     playUrl: "http://localhost:3000/", // dev local; cambiar por la URL del prod al desplegar
     repoUrl: "https://github.com/tuxevil/asteroids",
   },
+  {
+    id: "neon-commando",
+    name: "NEON COMMANDO",
+    category: "local",
+    tagline: {
+      es: "Run-and-gun 3D estilo Contra, neón cyberpunk. Motor: draum (three.js + Rapier).",
+      en: "Contra-style 3D run-and-gun, cyberpunk neon. Engine: draum (three.js + Rapier).",
+    },
+    desc: {
+      es: "Primer juego 3D del portfolio: run-and-gun lateral estilo Contra con estética wireframe neón, construido con draum/skap y el agente pi. En desarrollo (ver BRIEF.md en su carpeta).",
+      en: "First 3D game of the portfolio: side-scrolling Contra-style run-and-gun with neon wireframe aesthetics, built with draum/skap and the pi agent. In development (see BRIEF.md in its folder).",
+    },
+    tags: ["draum", "three.js", "3D", "Rapier"],
+    status: "dev",
+    playUrl: null, // pendiente: draum build + despliegue
+    repoUrl: null,
+  },
 ];

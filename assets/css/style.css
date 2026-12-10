@@ -303,6 +303,11 @@ main {
   box-shadow: 0 0 10px rgba(0, 255, 152, 0.35);
 }
 
+.btn.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .btn:hover { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0, 229, 255, 0.35); }
 .btn.primary:hover { box-shadow: 0 0 16px rgba(0, 255, 152, 0.6); }
 

@@ -19,7 +19,9 @@
       <p class="desc"></p>
       <ul class="tags">${game.tags.map((tg) => `<li>${tg}</li>`).join("")}</ul>
       <div class="card-actions">
-        <a class="btn primary" href="${game.playUrl}">${t("card.play")}</a>
+        ${game.playUrl
+          ? `<a class="btn primary" href="${game.playUrl}">${t("card.play")}</a>`
+          : `<span class="btn primary disabled">${t("card.play")}</span>`}
         ${game.repoUrl ? `<a class="btn" href="${game.repoUrl}" target="_blank" rel="noopener">${t("card.repo")}</a>` : ""}
       </div>`;
     card.querySelector(".tagline").textContent = game.tagline[lang];
