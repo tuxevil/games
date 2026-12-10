@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TUXEVIL//GAMES</title>
+  <meta name="description" content="Showcase de juegos desarrollados con Qwen4 + agente pi. Arcade, cyberpunk y código puro.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+  <canvas id="stars" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <a class="logo" href="#top">TUXEVIL<span class="slash">//</span>GAMES</a>
+    <nav class="nav">
+      <a href="#games" data-i18n="nav.games">JUEGOS</a>
+      <a href="#about" data-i18n="nav.about">PROYECTO</a>
+    </nav>
+    <div class="controls">
+      <button id="lang-toggle" class="ctl" title="[L]">ES</button>
+      <button id="sound-toggle" class="ctl" title="[M]">♪ ON</button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <p class="kicker">&gt; boot sequence ok_</p>
+      <h1 class="glitch" data-text="TUXEVIL GAMES">TUXEVIL GAMES</h1>
+      <p class="subtitle" data-i18n="hero.subtitle"></p>
+      <a class="cta" href="#games" data-i18n="hero.cta">[ JUGAR AHORA ]</a>
+    </section>
+
+    <section id="games" class="section">
+      <h2 class="section-title" data-i18n="games.heading">// JUEGOS</h2>
+      <p class="section-sub" data-i18n="games.sub"></p>
+      <div id="game-grid" class="grid"></div>
+    </section>
+
+    <section id="about" class="section">
+      <h2 class="section-title" data-i18n="about.heading">// EL PROYECTO</h2>
+      <div class="terminal-block" data-i18n-html="about.body"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p data-i18n="footer.text"></p>
+    <p class="hints" data-i18n="footer.hints"></p>
+  </footer>
+
+  <script src="assets/js/games.js"></script>
+  <script src="assets/js/i18n.js"></script>
+  <script src="assets/js/audio.js"></script>
+  <script src="assets/js/stars.js"></script>
+  <script src="assets/js/main.js"></script>
+</body>
+</html>
