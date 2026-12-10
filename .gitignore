@@ -5,4 +5,5 @@ neon-commando/
 node_modules/
 dist/
 .DS_Store
-*.logtools/
+*.log
+tools/
