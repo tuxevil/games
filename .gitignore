@@ -1,0 +1,7 @@
+# Cada juego tiene su propio repo; se ignoran en este repo landing.
+# Añadir aquí cada nuevo juego que creamos.
+asteroids/
+node_modules/
+dist/
+.DS_Store
+*.log
