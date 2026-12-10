@@ -208,6 +208,17 @@ main {
 }
 
 /* ---- grid de juegos ---- */
+.cat-title {
+  font-family: var(--display);
+  font-size: 22px;
+  color: var(--cyan);
+  letter-spacing: 2px;
+  margin: 26px 0 14px;
+  text-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+}
+
+.cat-title:first-child { margin-top: 0; }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

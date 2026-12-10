@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEON ASTEROIDS // CYBERPUNK</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #05060a;
+    overflow: hidden;
+    height: 100%;
+    font-family: "Courier New", monospace;
+  }
+  #game {
+    display: block;
+    margin: 0 auto;
+    background: #05060a;
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>
+"use strict";
+
+/* ============================================================
+   NEON ASTEROIDS - clone cyberpunk, sin dependencias
+   ============================================================ */
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let W = 0, H = 0;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------- Utilidades ---------- */
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const dist2 = (ax, ay, bx, by) => {
+  const dx = ax - bx, dy = ay - by;
+  return dx * dx + dy * dy;
+};
+
+/* Colores neón */
+const C = {
+  cyan:    "#00fff7",
+  magenta: "#ff00c8",
+  purple:  "#9d4dff",
+  yellow:  "#ffe600",
+  green:   "#00ff9d",
+  red:     "#ff3860",
+  white:   "#eaffff"
+};
+
+/* ---------- Estado global ---------- */
+const STATE = { MENU: 0, PLAYING: 1, GAMEOVER: 2, PAUSED: 3 };
+
+let gameState = STATE.MENU;
+let score = 0;
+let level = 1;
+let lives = 3;
+let shake = 0;          // sacudida de cámara
+let flash = 0;          // destello de pantalla
+let time = 0;           // tiempo global (para animaciones)
+let slowmo = 0;         // cámara lenta al morir
+
+/* ---------- Entidades ---------- */
+let ship;
+let asteroids = [];
+let bullets = [];
+let particles = [];
+let floatTexts = [];
+let stars = [];
+
+/* ---------- Teclado ---------- */
+const keys = {};
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+
+  if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+
+  if (gameState === STATE.MENU && e.code === "Space") startGame();
+  else if (gameState === STATE.GAMEOVER && e.code === "KeyR") startGame();
+  else if (gameState === STATE.PLAYING && e.code === "KeyP") gameState = STATE.PAUSED;
+  else if (gameState === STATE.PAUSED && e.code === "KeyP") gameState = STATE.PLAYING;
+});
+window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+/* ---------- Estrellas de fondo ---------- */
+function initStars() {
+  stars = [];
+  for (let i = 0; i < 140; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      z: rand(0.2, 1),            // profundidad/velocidad
+      size: rand(0.5, 2)
+    });
+  }
+}
+initStars();
+window.addEventListener("resize", initStars);
+
+/* ---------- Nave ---------- */
+function makeShip() {
+  return {
+    x: W / 2, y: H / 2,
+    vx: 0, vy: 0,
+    angle: -Math.PI / 2,
+    radius: 14,
+    thrustOn: false,
+    shield: 0,          // energía de escudo
+    shieldActive: false,
+    invuln: 2,          // invulnerable al aparecer
+    dead: false,
+    respawnTimer: 0
+  };
+}
+
+/* ---------- Asteroides ---------- */
+function makeAsteroid(x, y, size) {
+  // size: 3 grande, 2 medio, 1 pequeño
+  const r = [0, 16, 30, 52][size];
+  const speed = rand(0.6, 1.6) + level * 0.12 + (3 - size) * 0.4;
+  const a = rand(0, TAU);
+  const verts = [];
+  const n = Math.floor(rand(8, 13));
+  for (let i = 0; i < n; i++) {
+    verts.push(rand(0.65, 1.25));
+  }
+  return {
+    x, y,
+    vx: Math.cos(a) * speed,
+    vy: Math.sin(a) * speed,
+    size, radius: r,
+    angle: rand(0, TAU),
+    spin: rand(-0.02, 0.02),
+    verts,
+    hp: size,
+    flash: 0
+  };
+}
+
+function spawnWave() {
+  const count = 3 + level;
+  for (let i = 0; i < count; i++) {
+    // aparecer en un borde aleatorio, lejos del jugador
+    let x, y;
+    const edge = Math.floor(rand(0, 4));
+    if (edge === 0) { x = rand(0, W); y = -60; }
+    else if (edge === 1) { x = W + 60; y = rand(0, H); }
+    else if (edge === 2) { x = rand(0, W); y = H + 60; }
+    else { x = -60; y = rand(0, H); }
+    asteroids.push(makeAsteroid(x, y, 3));
+  }
+}
+
+function breakAsteroid(ast, byPlayer) {
+  ast.dead = true;
+
+  // fragmentos
+  if (ast.size > 1) {
+    for (let i = 0; i < 2; i++) {
+      const child = makeAsteroid(
+        ast.x + rand(-10, 10),
+        ast.y + rand(-10, 10),
+        ast.size - 1
+      );
+      // heredar velocidad + impulso
+      child.vx += ast.vx * 0.5 + rand(-1, 1);
+      child.vy += ast.vy * 0.5 + rand(-1, 1);
+      asteroids.push(child);
+    }
+  }
+
+  // explosión de partículas neón
+  const colors = [C.magenta, C.purple, C.cyan, C.white];
+  for (let i = 0; i < ast.radius; i++) {
+    const a = rand(0, TAU);
+    const sp = rand(1, 6);
+    particles.push({
+      x: ast.x, y: ast.y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: rand(20, 50),
+      maxLife: 50,
+      color: colors[Math.floor(rand(0, colors.length))],
+      size: rand(1, 3)
+    });
+  }
+
+  shake = Math.min(shake + ast.size * 3, 20);
+
+  if (byPlayer) {
+    const points = [0, 100, 50, 20][ast.size];
+    score += points;
+    floatTexts.push({
+      x: ast.x, y: ast.y,
+      text: "+" + points,
+      life: 50,
+      color: C.yellow
+    });
+  }
+}
+
+/* ---------- Balas ---------- */
+function shoot() {
+  if (ship.dead) return;
+  const SPEED = 11;
+  bullets.push({
+    x: ship.x + Math.cos(ship.angle) * ship.radius,
+    y: ship.y + Math.sin(ship.angle) * ship.radius,
+    vx: Math.cos(ship.angle) * SPEED + ship.vx * 0.3,
+    vy: Math.sin(ship.angle) * SPEED + ship.vy * 0.3,
+    life: 55
+  });
+  // fogonazo
+  for (let i = 0; i < 4; i++) {
+    particles.push({
+      x: ship.x + Math.cos(ship.angle) * ship.radius,
+      y: ship.y + Math.sin(ship.angle) * ship.radius,
+      vx: Math.cos(ship.angle) * rand(1, 4),
+      vy: Math.sin(ship.angle) * rand(1, 4),
+      life: rand(8, 16),
+      maxLife: 16,
+      color: C.cyan,
+      size: rand(1, 2)
+    });
+  }
+}
+
+/* ---------- Partículas de propulsión ---------- */
+function thrusterParticles() {
+  const back = ship.angle + Math.PI;
+  for (let i = 0; i < 2; i++) {
+    const a = back + rand(-0.4, 0.4);
+    particles.push({
+      x: ship.x + Math.cos(back) * ship.radius,
+      y: ship.y + Math.sin(back) * ship.radius,
+      vx: Math.cos(a) * rand(1, 3) + ship.vx * 0.3,
+      vy: Math.sin(a) * rand(1, 3) + ship.vy * 0.3,
+      life: rand(12, 30),
+      maxLife: 30,
+      color: Math.random() < 0.5 ? C.cyan : C.magenta,
+      size: rand(1, 2.5)
+    });
+  }
+}
+
+/* ---------- Control de juego ---------- */
+function startGame() {
+  gameState = STATE.PLAYING;
+  score = 0;
+  level = 1;
+  lives = 3;
+  ship = makeShip();
+  asteroids = [];
+  bullets = [];
+  particles = [];
+  floatTexts = [];
+  slowmo = 0;
+  spawnWave();
+}
+
+function killShip() {
+  if (ship.dead || ship.invuln > 0 || ship.shieldActive) return;
+  ship.dead = true;
+  lives--;
+  slowmo = 40;
+  shake = 25;
+  flash = 0.6;
+
+  // explosión grande de la nave
+  for (let i = 0; i < 60; i++) {
+    const a = rand(0, TAU);
+    const sp = rand(1, 8);
+    particles.push({
+      x: ship.x, y: ship.y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: rand(30, 80),
+      maxLife: 80,
+      color: [C.cyan, C.magenta, C.yellow, C.white][Math.floor(rand(0, 4))],
+      size: rand(1, 3)
+    });
+  }
+
+  if (lives <= 0) {
+    setTimeout(() => { gameState = STATE.GAMEOVER; }, 1200);
+  } else {
+    ship.respawnTimer = 90;
+  }
+}
+
+/* ---------- Actualización ---------- */
+function update(dt) {
+  time += dt;
+
+  // estrellas
+  for (const s of stars) {
+    s.y += s.z * 0.5 * dt * 0.06 * 60;
+    if (s.y > H) { s.y = 0; s.x = Math.random() * W; }
+  }
+
+  // decayers
+  shake *= 0.88;
+  flash *= 0.9;
+
+  if (gameState !== STATE.PLAYING) return;
+
+  // cámara lenta
+  let simDt = dt;
+  if (slowmo > 0) { slowmo -= dt; simDt = dt * 0.35; }
+
+  /* ----- Nave ----- */
+  if (!ship.dead) {
+    const TURN = 0.075 * simDt;
+    if (keys["ArrowLeft"] || keys["KeyA"]) ship.angle -= TURN;
+    if (keys["ArrowRight"] || keys["KeyD"]) ship.angle += TURN;
+
+    ship.thrustOn = !!(keys["ArrowUp"] || keys["KeyW"]);
+    if (ship.thrustOn) {
+      const ACC = 0.12 * simDt;
+      ship.vx += Math.cos(ship.angle) * ACC;
+      ship.vy += Math.sin(ship.angle) * ACC;
+      thrusterParticles();
+    }
+
+    // escudo
+    ship.shieldActive = !!(keys["ShiftLeft"] || keys["ShiftRight"]) && ship.shield > 0;
+    if (ship.shieldActive) ship.shield -= 0.8 * simDt;
+    else ship.shield = Math.min(100, ship.shield + 0.15 * simDt);
+
+    // fricción del espacio
+    ship.vx *= Math.pow(0.995, simDt);
+    ship.vy *= Math.pow(0.995, simDt);
+
+    // límite de velocidad
+    const sp = Math.hypot(ship.vx, ship.vy);
+    const MAXV = 9;
+    if (sp > MAXV) { ship.vx = ship.vx / sp * MAXV; ship.vy = ship.vy / sp * MAXV; }
+
+    ship.x += ship.vx * simDt;
+    ship.y += ship.vy * simDt;
+
+    //.wrap pantalla
+    if (ship.x < -20) ship.x = W + 20;
+    if (ship.x > W + 20) ship.x = -20;
+    if (ship.y < -20) ship.y = H + 20;
+    if (ship.y > H + 20) ship.y = -20;
+
+    if (ship.invuln > 0) ship.invuln -= simDt;
+
+    // disparo
+    if (keys["Space"]) {
+      if (!ship._canShoot || time - ship._lastShot > 0.18) {
+        shoot();
+        ship._lastShot = time;
+        ship._canShoot = true;
+      }
+    } else {
+      ship._canShoot = false;
+    }
+  } else {
+    // respawn
+    ship.respawnTimer -= dt;
+    if (ship.respawnTimer <= 0 && lives > 0) {
+      const nx = W / 2, ny = H / 2;
+      // respawn seguro (si hay asteroides cerca, esperar)
+      let safe = true;
+      for (const ast of asteroids) {
+        if (dist2(nx, ny, ast.x, ast.y) < 150 * 150) { safe = false; break; }
+      }
+      if (safe) {
+        ship.dead = false;
+        ship.x = nx; ship.y = ny;
+        ship.vx = 0; ship.vy = 0;
+        ship.angle = -Math.PI / 2;
+        ship.invuln = 3;
+        ship.shield = 50;
+      }
+    }
+  }
+
+  /* ----- Balas ----- */
+  for (const b of bullets) {
+    b.x += b.vx * simDt;
+    b.y += b.vy * simDt;
+    b.life -= simDt;
+    // wrap
+    if (b.x < 0) b.x = W;
+    if (b.x > W) b.x = 0;
+    if (b.y < 0) b.y = H;
+    if (b.y > H) b.y = 0;
+  }
+  bullets = bullets.filter(b => b.life > 0);
+
+  /* ----- Asteroides ----- */
+  for (const ast of asteroids) {
+    ast.x += ast.vx * simDt;
+    ast.y += ast.vy * simDt;
+    ast.angle += ast.spin * simDt;
+    ast.flash *= 0.9;
+
+    if (ast.x < -80) ast.x = W + 80;
+    if (ast.x > W + 80) ast.x = -80;
+    if (ast.y < -80) ast.y = H + 80;
+    if (ast.y > H + 80) ast.y = -80;
+  }
+
+  /* ----- Colisiones bala-asteroide ----- */
+  for (const b of bullets) {
+    for (const ast of asteroids) {
+      if (ast.dead) continue;
+      if (dist2(b.x, b.y, ast.x, ast.y) < (ast.radius + 3) ** 2) {
+        b.life = 0;
+        ast.hp--;
+        ast.flash = 1;
+        if (ast.hp <= 0) breakAsteroid(ast, true);
+        break;
+      }
+    }
+  }
+
+  /* ----- Colisiones nave-asteroide ----- */
+  if (!ship.dead && ship.invuln <= 0) {
+    for (const ast of asteroids) {
+      if (ast.dead) continue;
+      if (dist2(ship.x, ship.y, ast.x, ast.y) < (ast.radius + ship.radius) ** 2) {
+        if (ship.shieldActive) {
+          // rebote con escudo
+          const dx = ship.x - ast.x, dy = ship.y - ast.y;
+          const d = Math.hypot(dx, dy) || 1;
+          ship.vx = dx / d * 6;
+          ship.vy = dy / d * 6;
+          ship.shield -= 30;
+          ast.flash = 1;
+          shake = 8;
+          break;
+        } else {
+          killShip();
+          breakAsteroid(ast, false);
+          break;
+        }
+      }
+    }
+  }
+  asteroids = asteroids.filter(a => !a.dead);
+
+  /* ----- Partículas ----- */
+  for (const p of particles) {
+    p.x += p.vx * simDt;
+    p.y += p.vy * simDt;
+    p.vx *= 0.98;
+    p.vy *= 0.98;
+    p.life -= simDt;
+  }
+  particles = particles.filter(p => p.life > 0);
+
+  /* ----- Textos flotantes ----- */
+  for (const t of floatTexts) {
+    t.y -= 0.8 * simDt;
+    t.life -= simDt;
+  }
+  floatTexts = floatTexts.filter(t => t.life > 0);
+
+  /* ----- Siguiente nivel ----- */
+  if (asteroids.length === 0) {
+    level++;
+    spawnWave();
+    floatTexts.push({
+      x: W / 2, y: H / 2 - 80,
+      text: "NIVEL " + level,
+      life: 90,
+      color: C.green
+    });
+  }
+}
+
+/* ---------- Render ---------- */
+function drawGlow(fn, color, blur) {
+  ctx.save();
+  ctx.shadowBlur = blur;
+  ctx.shadowColor = color;
+  fn();
+  ctx.restore();
+}
+
+function render() {
+  // fondo
+  ctx.fillStyle = "#05060a";
+  ctx.fillRect(0, 0, W, H);
+
+  // rejilla cyberpunk sutil
+  ctx.save();
+  ctx.strokeStyle = "rgba(0,255,247,0.05)";
+  ctx.lineWidth = 1;
+  const grid = 60;
+  const off = (time * 0.02) % grid;
+  ctx.beginPath();
+  for (let x = -off; x < W; x += grid) {
+    ctx.moveTo(x, 0); ctx.lineTo(x, H);
+  }
+  for (let y = -off; y < H; y += grid) {
+    ctx.moveTo(0, y); ctx.lineTo(W, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  // estrellas
+  for (const s of stars) {
+    ctx.fillStyle = `rgba(234,255,255,${0.3 + s.z * 0.7})`;
+    ctx.fillRect(s.x, s.y, s.size, s.size);
+  }
+
+  // cámara (shake)
+  ctx.save();
+  if (shake > 0.5) {
+    ctx.translate(rand(-shake, shake), rand(-shake, shake));
+  }
+
+  /* ----- Partículas (detrás) ----- */
+  for (const p of particles) {
+    const alpha = clamp(p.life / p.maxLife, 0, 1);
+    ctx.globalAlpha = alpha;
+    drawGlow(() => {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }, p.color, 8);
+  }
+  ctx.globalAlpha = 1;
+
+  /* ----- Balas ----- */
+  for (const b of bullets) {
+    drawGlow(() => {
+      ctx.strokeStyle = C.cyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.x - b.vx * 0.8, b.y - b.vy * 0.8);
+      ctx.stroke();
+    }, C.cyan, 10);
+  }
+
+  /* ----- Asteroides ----- */
+  for (const ast of asteroids) {
+    ctx.save();
+    ctx.translate(ast.x, ast.y);
+    ctx.rotate(ast.angle);
+
+    const baseColor = ast.flash > 0.3 ? C.white : C.magenta;
+    drawGlow(() => {
+      ctx.strokeStyle = baseColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const n = ast.verts.length;
+      for (let i = 0; i <= n; i++) {
+        const idx = i % n;
+        const ang = (idx / n) * TAU;
+        const r = ast.radius * ast.verts[idx];
+        const px = Math.cos(ang) * r;
+        const py = Math.sin(ang) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      // relleno tenue
+      ctx.fillStyle = ast.flash > 0.3
+        ? "rgba(255,255,255,0.25)"
+        : "rgba(255,0,200,0.06)";
+      ctx.fill();
+    }, baseColor, 14);
+
+    ctx.restore();
+  }
+
+  /* ----- Nave ----- */
+  if (ship && !ship.dead) {
+    const blink = ship.invuln > 0 && Math.floor(time * 10) % 2 === 0;
+    if (!blink) {
+      ctx.save();
+      ctx.translate(ship.x, ship.y);
+      ctx.rotate(ship.angle);
+
+      // escudo
+      if (ship.shieldActive) {
+        drawGlow(() => {
+          ctx.strokeStyle = C.green;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, ship.radius + 8 + Math.sin(time * 0.3) * 2, 0, TAU);
+          ctx.stroke();
+        }, C.green, 16);
+      }
+
+      // cuerpo (triángulo)
+      drawGlow(() => {
+        ctx.strokeStyle = C.cyan;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ship.radius, 0);
+        ctx.lineTo(-ship.radius * 0.8, ship.radius * 0.7);
+        ctx.lineTo(-ship.radius * 0.4, 0);
+        ctx.lineTo(-ship.radius * 0.8, -ship.radius * 0.7);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = "rgba(0,255,247,0.08)";
+        ctx.fill();
+      }, C.cyan, 16);
+
+      // llama de propulsión
+      if (ship.thrustOn) {
+        const flick = rand(0.6, 1.3);
+        drawGlow(() => {
+          ctx.strokeStyle = C.magenta;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-ship.radius * 0.7, ship.radius * 0.4);
+          ctx.lineTo(-ship.radius * (1.4 + flick), 0);
+          ctx.lineTo(-ship.radius * 0.7, -ship.radius * 0.4);
+          ctx.stroke();
+        }, C.magenta, 14);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  /* ----- Textos flotantes ----- */
+  for (const t of floatTexts) {
+    ctx.globalAlpha = clamp(t.life / 50, 0, 1);
+    ctx.font = "bold 16px 'Courier New'";
+    ctx.textAlign = "center";
+    drawGlow(() => {
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, t.x, t.y);
+    }, t.color, 8);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.restore(); // fin shake
+
+  /* ----- HUD ----- */
+  drawHUD();
+
+  /* ----- Flash de pantalla ----- */
+  if (flash > 0.01) {
+    ctx.fillStyle = `rgba(255,255,255,${flash * 0.5})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  /* ----- Overlays ----- */
+  if (gameState === STATE.MENU) drawMenu();
+  else if (gameState === STATE.PAUSED) drawPaused();
+  else if (gameState === STATE.GAMEOVER) drawGameOver();
+
+  /* ----- Scanlines / viñeta CRT ----- */
+  drawCRT();
+}
+
+function drawHUD() {
+  ctx.save();
+  ctx.font = "bold 20px 'Courier New'";
+  ctx.textAlign = "left";
+
+  // score
+  drawGlow(() => {
+    ctx.fillStyle = C.cyan;
+    ctx.fillText("PUNTOS: " + String(score).padStart(6, "0"), 20, 34);
+  }, C.cyan, 8);
+
+  // nivel
+  ctx.textAlign = "right";
+  drawGlow(() => {
+    ctx.fillStyle = C.purple;
+    ctx.fillText("NIVEL " + level, W - 20, 34);
+  }, C.purple, 8);
+
+  // vidas (triángulos)
+  ctx.textAlign = "left";
+  for (let i = 0; i < lives; i++) {
+    const x = 24 + i * 26, y = 62;
+    drawGlow(() => {
+      ctx.strokeStyle = C.cyan;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 8);
+      ctx.lineTo(x - 8, y + 8);
+      ctx.lineTo(x + 8, y + 8);
+      ctx.closePath();
+      ctx.stroke();
+    }, C.cyan, 6);
+  }
+
+  // barra de escudo
+  const bw = 160, bh = 8, bx = 20, by = 84;
+  ctx.strokeStyle = "rgba(0,255,157,0.5)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(bx, by, bw, bh);
+  const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+  grad.addColorStop(0, C.green);
+  grad.addColorStop(1, C.cyan);
+  ctx.fillStyle = grad;
+  ctx.fillRect(bx, by, bw * (ship ? ship.shield / 100 : 0), bh);
+
+  ctx.restore();
+}
+
+/* ---------- Overlays ---------- */
+function drawTitle(text, y, size, color) {
+  ctx.font = `bold ${size}px 'Courier New'`;
+  ctx.textAlign = "center";
+  // sombra glitch
+  ctx.fillStyle = "rgba(255,0,200,0.6)";
+  ctx.fillText(text, W / 2 + 3, y);
+  ctx.fillStyle = "rgba(0,255,247,0.6)";
+  ctx.fillText(text, W / 2 - 3, y);
+  drawGlow(() => {
+    ctx.fillStyle = color;
+    ctx.fillText(text, W / 2, y);
+  }, color, 20);
+}
+
+function drawMenu() {
+  ctx.fillStyle = "rgba(5,6,10,0.65)";
+  ctx.fillRect(0, 0, W, H);
+
+  const cy = H / 2;
+  drawTitle("NEON ASTEROIDS", cy - 80, 54, C.white);
+  drawTitle("// CYBERPUNK EDITION //", cy - 40, 18, C.magenta);
+
+  ctx.font = "16px 'Courier New'";
+  ctx.textAlign = "center";
+  ctx.fillStyle = C.cyan;
+  ctx.fillText("← → / A D   GIRAR", W / 2, cy + 10);
+  ctx.fillText("↑ / W        ACELERAR", W / 2, cy + 36);
+  ctx.fillText("ESPACIO      DISPARAR", W / 2, cy + 62);
+  ctx.fillText("SHIFT        ESCUDO", W / 2, cy + 88);
+
+  const blink = Math.floor(time * 2) % 2 === 0;
+  if (blink) {
+    drawTitle("PULSA ESPACIO PARA INICIAR", cy + 140, 22, C.yellow);
+  }
+}
+
+function drawPaused() {
+  ctx.fillStyle = "rgba(5,6,10,0.55)";
+  ctx.fillRect(0, 0, W, H);
+  drawTitle("// PAUSA //", H / 2, 44, C.cyan);
+  ctx.font = "16px 'Courier New'";
+  ctx.textAlign = "center";
+  ctx.fillStyle = C.white;
+  ctx.fillText("PULSA P PARA CONTINUAR", W / 2, H / 2 + 50);
+}
+
+function drawGameOver() {
+  ctx.fillStyle = "rgba(5,6,10,0.7)";
+  ctx.fillRect(0, 0, W, H);
+  drawTitle("SYSTEM FAILURE", H / 2 - 40, 50, C.red);
+  drawTitle("PUNTUACIÓN FINAL: " + String(score).padStart(6, "0"), H / 2 + 10, 24, C.cyan);
+  const blink = Math.floor(time * 2) % 2 === 0;
+  if (blink) {
+    drawTitle("PULSA R PARA REINICIAR", H / 2 + 70, 20, C.yellow);
+  }
+}
+
+function drawCRT() {
+  // scanlines
+  ctx.save();
+  ctx.globalAlpha = 0.08;
+  ctx.fillStyle = "#000";
+  for (let y = 0; y < H; y += 3) {
+    ctx.fillRect(0, y, W, 1);
+  }
+  ctx.restore();
+
+  // viñeta
+  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.max(W, H) * 0.75);
+  v.addColorStop(0, "rgba(0,0,0,0)");
+  v.addColorStop(1, "rgba(0,0,0,0.55)");
+  ctx.fillStyle = v;
+  ctx.fillRect(0, 0, W, H);
+
+  // línea de escaneo que baja
+  const sy = (time * 0.05) % 1 * H;
+  ctx.save();
+  ctx.globalAlpha = 0.05;
+  ctx.fillStyle = C.cyan;
+  ctx.fillRect(0, sy, W, 2);
+  ctx.restore();
+}
+
+/* ---------- Bucle principal ---------- */
+let last = performance.now();
+function loop(now) {
+  const dt = clamp((now - last) / 16.666, 0, 3); // en "frames" a 60fps
+  last = now;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,7 +1,15 @@
 /* ============================================================
    Config del sitio y catálogo de juegos.
-   Para añadir un juego: añade una entrada a GAMES y su carpeta
-   al .gitignore si tiene repo propio.
+
+   Categorías:
+   - "static": juegos estáticos (HTML puro, viven en static/, se sirven con la landing)
+   - "local":  juegos con servidor propio (carpeta ignorada + su repo);
+               en dev se levantan localmente con systemd, después se
+               desplegarán en el servidor prod (cambiar playUrl).
+
+   Para añadir un juego estático: copia el HTML a static/ y añade su entrada.
+   Para un juego con servidor: clona su repo en la raíz, añádelo al
+   .gitignore y crea su entrada con category "local".
    ============================================================ */
 
 const SITE_CONFIG = {
@@ -15,21 +23,81 @@ const SITE_CONFIG = {
   },
 };
 
+const CATEGORIES = [
+  { id: "static", label: { es: "JUEGOS ESTÁTICOS", en: "STATIC GAMES" } },
+  { id: "local",  label: { es: "SERVIDOR LOCAL · DEV", en: "LOCAL SERVER · DEV" } },
+];
+
 const GAMES = [
+  /* ---------- estáticos ---------- */
+  {
+    id: "neon-asteroids",
+    name: "NEON ASTEROIDS",
+    category: "static",
+    tagline: {
+      es: "Asteroids neón con estética cyberpunk. Canvas puro, un solo archivo.",
+      en: "Neon Asteroids with a cyberpunk look. Pure canvas, single file.",
+    },
+    desc: {
+      es: "Variación cyberpunk del clásico Asteroids: puntuación, niveles y neones sobre fondo oscuro. Todo en un HTML autocontenido, sin dependencias.",
+      en: "Cyberpunk take on classic Asteroids: score, levels and neon on a dark background. Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-asteroids.html",
+    repoUrl: null,
+  },
+  {
+    id: "neon-stack",
+    name: "NEON STACK",
+    category: "static",
+    tagline: {
+      es: "Tetris cyberpunk: encaja piezas, sube de nivel, no te desbordes.",
+      en: "Cyberpunk Tetris: fit the pieces, level up, don't overflow.",
+    },
+    desc: {
+      es: "Apilador de bloques estilo Tetris con estética neón/cyberpunk, puntuación y niveles progresivos. Un solo archivo HTML autocontenido.",
+      en: "Block-stacking game in the Tetris style with neon/cyberpunk aesthetics, scoring and progressive levels. A single self-contained HTML file.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-stack.html",
+    repoUrl: null,
+  },
+  {
+    id: "cyber-invaders",
+    name: "CYBER INVADERS",
+    category: "static",
+    tagline: {
+      es: "Space Invaders 2077: oleadas de invasores, niveles y sonidos synth.",
+      en: "Space Invaders 2077: waves of invaders, levels and synth sounds.",
+    },
+    desc: {
+      es: "Space Invaders futurista con sprites neón, oleadas, niveles y efectos de sonido sintetizados. Un solo archivo HTML autocontenido.",
+      en: "Futuristic Space Invaders with neon sprites, waves, levels and synthesized sound effects. A single self-contained HTML file.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/cyber-invaders.html",
+    repoUrl: null,
+  },
+
+  /* ---------- con servidor (dev local) ---------- */
   {
     id: "asteroids",
     name: "ASTEROIDS",
+    category: "local",
     tagline: {
       es: "Arcade espacial wireframe, solo y hasta 4 jugadores en red local.",
       en: "Wireframe space arcade, solo or up to 4 players on a local network.",
     },
     desc: {
-      es: "Asteroids clásico con estética cyberpunk/wireframe. Servidor Node.js puro sin dependencias: singleplayer, cooperativo y competitivo. Canvas 2D a 60 fps.",
-      en: "Classic Asteroids with a cyberpunk wireframe look. Pure Node.js server with no dependencies: singleplayer, cooperative and competitive modes. Canvas 2D at 60 fps.",
+      es: "Asteroids clásico con estética cyberpunk/wireframe. Servidor Node.js puro sin dependencias: singleplayer, cooperativo y competitivo. Canvas 2D a 60 fps. En dev corre localmente (servicio systemd, puerto 3000); pendiente de desplegar en el servidor prod.",
+      en: "Classic Asteroids with a cyberpunk wireframe look. Pure Node.js server with no dependencies: singleplayer, cooperative and competitive modes. Canvas 2D at 60 fps. Runs locally in dev (systemd service, port 3000); pending deploy to the prod server.",
     },
     tags: ["Canvas 2D", "Node.js", "Multiplayer", "Wireframe"],
-    status: "dev", // "dev" | "live"
-    playUrl: "./asteroids/", // se sirve con su propio servidor (node server/index.js)
+    status: "dev",
+    playUrl: "http://localhost:3000/", // dev local; cambiar por la URL del prod al desplegar
     repoUrl: "https://github.com/tuxevil/asteroids",
   },
 ];

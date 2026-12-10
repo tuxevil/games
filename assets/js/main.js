@@ -4,31 +4,43 @@
   const grid = document.getElementById("game-grid");
 
   /* ---------- tarjetas de juegos ---------- */
+  function cardFor(game) {
+    const lang = localStorage.getItem("tg-lang") === "en" ? "en" : "es";
+    const num = GAMES.indexOf(game) + 1;
+    const card = document.createElement("article");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="card-head">
+        <span class="card-idx">${String(num).padStart(2, "0")}</span>
+        <h3>${game.name}</h3>
+        <span class="badge ${game.status}">${t(`card.status.${game.status}`)}</span>
+      </div>
+      <p class="tagline"></p>
+      <p class="desc"></p>
+      <ul class="tags">${game.tags.map((tg) => `<li>${tg}</li>`).join("")}</ul>
+      <div class="card-actions">
+        <a class="btn primary" href="${game.playUrl}">${t("card.play")}</a>
+        ${game.repoUrl ? `<a class="btn" href="${game.repoUrl}" target="_blank" rel="noopener">${t("card.repo")}</a>` : ""}
+      </div>`;
+    card.querySelector(".tagline").textContent = game.tagline[lang];
+    card.querySelector(".desc").textContent = game.desc[lang];
+    return card;
+  }
+
   function renderGames() {
     grid.innerHTML = "";
-    GAMES.forEach((game, i) => {
-      const card = document.createElement("article");
-      card.className = "card";
-      card.innerHTML = `
-        <div class="card-head">
-          <span class="card-idx">${String(i + 1).padStart(2, "0")}</span>
-          <h3>${game.name}</h3>
-          <span class="badge ${game.status}">${t(`card.status.${game.status}`)}</span>
-        </div>
-        <p class="tagline">${game.tagline.es === undefined ? "" : ""}</p>
-        <p class="desc"></p>
-        <ul class="tags">${game.tags.map((tg) => `<li>${tg}</li>`).join("")}</ul>
-        <div class="card-actions">
-          <a class="btn primary" href="${game.playUrl}" data-role="play">${t("card.play")}</a>
-          <a class="btn" href="${game.repoUrl}" target="_blank" rel="noopener">${t("card.repo")}</a>
-        </div>`;
-      card.querySelector(".desc").textContent = game.desc[
-        localStorage.getItem("tg-lang") === "en" ? "en" : "es"
-      ];
-      card.querySelector(".tagline").textContent = game.tagline[
-        localStorage.getItem("tg-lang") === "en" ? "en" : "es"
-      ];
-      grid.appendChild(card);
+    const lang = localStorage.getItem("tg-lang") === "en" ? "en" : "es";
+    CATEGORIES.forEach((cat) => {
+      const games = GAMES.filter((g) => g.category === cat.id);
+      if (!games.length) return;
+      const title = document.createElement("h3");
+      title.className = "cat-title";
+      title.textContent = `// ${cat.label[lang]}`;
+      grid.appendChild(title);
+      const catGrid = document.createElement("div");
+      catGrid.className = "grid";
+      games.forEach((g) => catGrid.appendChild(cardFor(g)));
+      grid.appendChild(catGrid);
     });
   }
 
