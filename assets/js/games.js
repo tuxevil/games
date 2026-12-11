@@ -166,6 +166,23 @@ const GAMES = [
     playUrl: "./static/neon-snake.html",
     repoUrl: null,
   },
+  {
+    id: "neon-tron",
+    name: "NEON TRON",
+    category: "static",
+    tagline: {
+      es: "Tron Lightcycles en el Grid: estelas de luz mortales y derezzado.",
+      en: "Tron Lightcycles on the Grid: deadly light ribbons and derezzing.",
+    },
+    desc: {
+      es: "Clon de Tron Lightcycles con estética cyberpunk: corre en el Grid dejando estelas de luz mortales, IA Daemon con tres dificultades, modo 2P local, orbe ISO que concede un escudo de una pasada, rondas con velocidad progresiva, derezzado con partículas y screen-shake, sonidos sintetizados con Web Audio (incluido el motor del disco) y controles táctiles (swipe). Primero a 7 gana el Grid, con récord de victoria más rápida en localStorage. Todo en un HTML autocontenido, sin dependencias.",
+      en: "Tron Lightcycles clone with a cyberpunk look: race on the Grid leaving deadly light ribbons, Daemon AI with three difficulties, local 2P mode, the ISO orb granting a one-hit shield, rounds with progressive speed, derezzing with particles and screen-shake, Web Audio synth sounds (disc engine hum included) and touch controls (swipe). First to 7 wins the Grid, with a fastest-victory record in localStorage. Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-tron.html",
+    repoUrl: null,
+  },
 
   /* ---------- con servidor (dev local) ---------- */
   {
