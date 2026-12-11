@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>NEON BREAKER // Arkanoid Cyberpunk</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #05020a;
+    overflow: hidden;
+    font-family: "Courier New", monospace;
+    touch-action: none;
+  }
+  #wrap {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(ellipse at 50% 0%, rgba(255,0,255,.06), transparent 60%),
+      radial-gradient(ellipse at 50% 100%, rgba(0,255,255,.06), transparent 60%);
+  }
+  #stage {
+    position: relative;
+    box-shadow: 0 0 24px rgba(0,255,255,.35), 0 0 64px rgba(255,0,255,.2), inset 0 0 32px rgba(0,0,0,.6);
+    border: 1px solid rgba(0,255,255,.4);
+  }
+  canvas { display: block; background: #060312; }
+  /* scanlines + CRT */
+  #scanlines {
+    position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px,
+      rgba(0,0,0,.18) 3px, rgba(0,0,0,.18) 4px
+    );
+    mix-blend-mode: multiply;
+  }
+  #vignette {
+    position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%);
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game" width="800" height="600"></canvas>
+    <div id="scanlines"></div>
+    <div id="vignette"></div>
+  </div>
+</div>
+<script>
+"use strict";
+/* ============================================================
+   NEON BREAKER — clon de Arkanoid estilo cyberpunk
+   Un solo archivo. Canvas 2D + Web Audio. Sin dependencias.
+   ============================================================ */
+
+const W = 800, H = 600;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+
+/* ---------- escala responsive ---------- */
+function fitStage() {
+  const scale = Math.min(window.innerWidth / W, window.innerHeight / H) * 0.96;
+  canvas.style.width  = Math.floor(W * scale) + "px";
+  canvas.style.height = Math.floor(H * scale) + "px";
+}
+window.addEventListener("resize", fitStage);
+fitStage();
+
+/* ---------- audio sintetizado ---------- */
+const Audio8 = {
+  ac: null, muted: false,
+  ensure() {
+    if (!this.ac) {
+      try { this.ac = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { this.ac = null; }
+    }
+    if (this.ac && this.ac.state === "suspended") this.ac.resume();
+  },
+  tone(freq, dur, type, vol, slide) {
+    if (this.muted || !this.ac) return;
+    const t = this.ac.currentTime;
+    const o = this.ac.createOscillator();
+    const g = this.ac.createGain();
+    o.type = type || "square";
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t + dur);
+    g.gain.setValueAtTime(vol || 0.08, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.ac.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  paddle()  { this.tone(220, 0.08, "square", 0.09); },
+  wall()    { this.tone(330, 0.06, "square", 0.06); },
+  brick(n)  { this.tone(400 + n * 40, 0.09, "square", 0.08, 700 + n * 40); },
+  steel()   { this.tone(140, 0.06, "sawtooth", 0.05); },
+  power()   { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => this.tone(f, 0.1, "square", 0.08), i * 70)); },
+  lose()    { this.tone(300, 0.5, "sawtooth", 0.1, 60); },
+  clear()   { [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => this.tone(f, 0.14, "triangle", 0.09), i * 110)); },
+  over()    { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => this.tone(f, 0.22, "sawtooth", 0.09), i * 160)); },
+  launch()  { this.tone(440, 0.12, "square", 0.08, 880); }
+};
+
+/* ---------- input ---------- */
+const keys = Object.create(null);
+window.addEventListener("keydown", e => {
+  keys[e.code] = true;
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+  Audio8.ensure();
+  handleKey(e.code);
+});
+window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+function pointerX(clientX) {
+  const r = canvas.getBoundingClientRect();
+  return (clientX - r.left) / r.width * W;
+}
+canvas.addEventListener("mousemove", e => { input.pointerX = pointerX(e.clientX); input.pointerActive = true; });
+canvas.addEventListener("mousedown", () => { Audio8.ensure(); primaryAction(); });
+canvas.addEventListener("touchstart", e => {
+  e.preventDefault(); Audio8.ensure();
+  const t = e.touches[0];
+  input.pointerX = pointerX(t.clientX); input.pointerActive = true;
+  primaryAction();
+}, { passive: false });
+canvas.addEventListener("touchmove", e => {
+  e.preventDefault();
+  input.pointerX = pointerX(e.touches[0].clientX); input.pointerActive = true;
+}, { passive: false });
+
+const input = { pointerX: W / 2, pointerActive: false };
+
+/* ---------- constantes de juego ---------- */
+const PALETTE = {
+  bg: "#060312",
+  cyan: "#00f0ff",
+  magenta: "#ff00d4",
+  yellow: "#ffe600",
+  green: "#00ff9d",
+  orange: "#ff7a00",
+  white: "#eaffff"
+};
+const BRICK_COLORS = {
+  1: PALETTE.green,
+  2: PALETTE.magenta,
+  3: PALETTE.cyan,
+  S: "#8892aa"
+};
+const PADDLE_Y = H - 40;
+const PADDLE_W_BASE = 112, PADDLE_W_EXPAND = 168, PADDLE_H = 14;
+const BALL_R = 7;
+const POWER_FALL_SPEED = 130;
+
+/* ---------- niveles: chars . vacio 1/2/3 hp  S acero ---------- */
+const LEVELS = [
+  [
+    "..11111111..",
+    ".1111111111.",
+    "111222222111",
+    ".2222222222.",
+    "..33333333.."
+  ],
+  [
+    "S.11111111.S",
+    ".1122222211.",
+    "112233332211",
+    ".1122222211.",
+    "S.11111111.S"
+  ],
+  [
+    "3.3.3.3.3.3.",
+    ".2.2.2.2.2.2",
+    "111111111111",
+    ".2222222222.",
+    "11SS1111SS11"
+  ],
+  [
+    "333333333333",
+    "3S22222222S3",
+    ".1122222211.",
+    "..11222211..",
+    "...111111..."
+  ]
+];
+const COLS = 12;
+const BRICK_W = 58, BRICK_H = 22, BRICK_GAP = 6;
+const GRID_X = (W - (COLS * (BRICK_W + BRICK_GAP) - BRICK_GAP)) / 2;
+const GRID_Y = 84;
+
+/* ---------- estado ---------- */
+const game = {
+  state: "menu",           // menu | playing | paused | clear | over
+  score: 0,
+  lives: 3,
+  level: 0,
+  combo: 0,
+  high: 0,
+  shake: 0,
+  flash: 0,
+  time: 0,
+  gridT: 0
+};
+try { game.high = parseInt(localStorage.getItem("neon-breaker-high") || "0", 10) || 0; } catch (e) {}
+
+const paddle = { x: W / 2, w: PADDLE_W_BASE, vx: 0, expandTimer: 0 };
+let balls = [];
+let bricks = [];
+let powerups = [];
+let particles = [];
+
+/* ---------- helpers ---------- */
+const rnd = (a, b) => a + Math.random() * (b - a);
+function ballSpeed() {
+  let s = 300 + game.level * 28;
+  for (const b of balls) s = Math.max(s, b.speed);
+  return Math.min(s, 620) * (slowTimer > 0 ? 0.62 : 1);
+}
+let slowTimer = 0;
+
+function makeBall(x, y, angle, speed) {
+  return { x, y, dx: Math.cos(angle), dy: Math.sin(angle), speed, trail: [] };
+}
+function setBallSpeed(b, s) {
+  const m = Math.hypot(b.dx, b.dy) || 1;
+  b.dx /= m; b.dy /= m;
+  b.speed = s;
+}
+
+function buildLevel(idx) {
+  bricks = [];
+  const layout = LEVELS[idx % LEVELS.length];
+  for (let r = 0; r < layout.length; r++) {
+    const row = layout[r];
+    for (let c = 0; c < COLS; c++) {
+      const ch = row[c] || ".";
+      if (ch === ".") continue;
+      bricks.push({
+        x: GRID_X + c * (BRICK_W + BRICK_GAP),
+        y: GRID_Y + r * (BRICK_H + BRICK_GAP),
+        w: BRICK_W, h: BRICK_H,
+        hp: ch === "S" ? -1 : parseInt(ch, 10), // -1 = acero indestructible
+        steel: ch === "S",
+        pulse: 0
+      });
+    }
+  }
+}
+
+function serveBall() {
+  balls = [makeBall(paddle.x, PADDLE_Y - BALL_R - 2, -Math.PI / 2 + rnd(-0.4, 0.4), ballSpeed())];
+  game.serving = true;
+}
+
+function startGame() {
+  game.score = 0; game.lives = 3; game.level = 0; game.combo = 0;
+  powerups = []; particles = []; slowTimer = 0;
+  paddle.w = PADDLE_W_BASE; paddle.expandTimer = 0; paddle.x = W / 2;
+  buildLevel(0);
+  serveBall();
+  game.state = "playing";
+}
+
+function primaryAction() {
+  if (game.state === "menu" || game.state === "over") startGame();
+  else if (game.state === "clear") nextLevel();
+  else if (game.state === "playing" && game.serving) {
+    game.serving = false;
+    Audio8.launch();
+  }
+}
+
+function nextLevel() {
+  game.level++;
+  powerups = []; slowTimer = 0;
+  paddle.w = PADDLE_W_BASE; paddle.expandTimer = 0;
+  buildLevel(game.level);
+  serveBall();
+  game.state = "playing";
+}
+
+function handleKey(code) {
+  if (code === "KeyM") { Audio8.muted = !Audio8.muted; return; }
+  if (code === "KeyP" && (game.state === "playing" || game.state === "paused")) {
+    game.state = game.state === "playing" ? "paused" : "playing";
+    return;
+  }
+  if (code === "KeyR") { startGame(); return; }
+  if (code === "Space" || code === "Enter") primaryAction();
+}
+
+/* ---------- powerups ---------- */
+const POWER_TYPES = [
+  { id: "expand", color: PALETTE.cyan,    label: "E" },
+  { id: "multi",  color: PALETTE.magenta, label: "M" },
+  { id: "slow",   color: PALETTE.green,   label: "S" },
+  { id: "life",   color: PALETTE.yellow,  label: "+" }
+];
+function maybeDropPowerup(x, y) {
+  if (Math.random() < 0.18) {
+    const t = POWER_TYPES[(Math.random() * POWER_TYPES.length) | 0];
+    powerups.push({ x, y, vy: POWER_FALL_SPEED, type: t, spin: 0 });
+  }
+}
+function applyPowerup(t) {
+  Audio8.power();
+  game.score += 50;
+  if (t.id === "expand") { paddle.expandTimer = 12; paddle.w = PADDLE_W_EXPAND; }
+  else if (t.id === "slow") { slowTimer = 8; }
+  else if (t.id === "life") { game.lives++; }
+  else if (t.id === "multi") {
+    const base = balls[0];
+    if (base) {
+      const s = base.speed;
+      for (const a of [-0.5, 0.5]) {
+        balls.push(makeBall(base.x, base.y, Math.atan2(base.dy, base.dx) + a, s));
+      }
+      game.serving = false;
+    }
+  }
+  spawnParticles(paddle.x, PADDLE_Y, t.color, 18);
+}
+
+/* ---------- partículas ---------- */
+function spawnParticles(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = rnd(0, Math.PI * 2), sp = rnd(40, 260);
+    particles.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: rnd(0.3, 0.8), max: 0.8, color, size: rnd(1.5, 3.5)
+    });
+  }
+}
+
+/* ---------- colisiones ---------- */
+function circleRect(b, r) {
+  const cx = Math.max(r.x, Math.min(b.x, r.x + r.w));
+  const cy = Math.max(r.y, Math.min(b.y, r.y + r.h));
+  const dx = b.x - cx, dy = b.y - cy;
+  if (dx * dx + dy * dy > BALL_R * BALL_R) return null;
+  // eje de penetración mínima
+  const ox = (r.w / 2 + BALL_R) - Math.abs(b.x - (r.x + r.w / 2));
+  const oy = (r.h / 2 + BALL_R) - Math.abs(b.y - (r.y + r.h / 2));
+  return { ox, oy };
+}
+
+function updateBall(b, dt) {
+  // movimiento con substeps para evitar tunneling
+  const steps = Math.max(1, Math.ceil((b.speed * dt) / (BALL_R - 1)));
+  for (let s = 0; s < steps; s++) {
+    b.x += b.dx * b.speed * dt / steps;
+    b.y += b.dy * b.speed * dt / steps;
+
+    // paredes
+    if (b.x < BALL_R) { b.x = BALL_R; b.dx = Math.abs(b.dx); Audio8.wall(); game.shake = Math.max(game.shake, 2); }
+    if (b.x > W - BALL_R) { b.x = W - BALL_R; b.dx = -Math.abs(b.dx); Audio8.wall(); }
+    if (b.y < BALL_R + 44) { b.y = BALL_R + 44; b.dy = Math.abs(b.dy); Audio8.wall(); }
+
+    // paddle
+    if (b.dy > 0 &&
+        b.y + BALL_R >= PADDLE_Y && b.y - BALL_R <= PADDLE_Y + PADDLE_H &&
+        b.x >= paddle.x - paddle.w / 2 - BALL_R && b.x <= paddle.x + paddle.w / 2 + BALL_R) {
+      const off = Math.max(-1, Math.min(1, (b.x - paddle.x) / (paddle.w / 2)));
+      const angle = -Math.PI / 2 + off * (Math.PI / 3); // máx 60°
+      b.dx = Math.cos(angle); b.dy = Math.sin(angle);
+      b.y = PADDLE_Y - BALL_R - 0.5;
+      b.speed = Math.min(b.speed + 6, 620);
+      game.combo = 0;
+      Audio8.paddle();
+      spawnParticles(b.x, PADDLE_Y, PALETTE.cyan, 5);
+    }
+
+    // ladrillos
+    for (let i = 0; i < bricks.length; i++) {
+      const br = bricks[i];
+      const hit = circleRect(b, br);
+      if (!hit) continue;
+      if (hit.ox < hit.oy) { b.dx = -b.dx; } else { b.dy = -b.dy; }
+      if (br.steel) { Audio8.steel(); br.pulse = 0.3; game.shake = Math.max(game.shake, 2); break; }
+      br.hp--;
+      if (br.hp <= 0) {
+        game.combo++;
+        game.score += 30 * (parseInt(brickHpMax(br), 10) || 1) + game.combo * 5;
+        spawnParticles(br.x + br.w / 2, br.y + br.h / 2, BRICK_COLORS[brickHpMax(br)] || PALETTE.white, 16);
+        maybeDropPowerup(br.x + br.w / 2, br.y + br.h / 2);
+        bricks.splice(i, 1);
+        game.flash = 0.08;
+        game.shake = Math.max(game.shake, 3);
+        Audio8.brick(game.combo);
+      } else {
+        br.pulse = 0.25;
+        Audio8.wall();
+      }
+      break; // un ladrillo por substep
+    }
+  }
+
+  // estela
+  b.trail.push({ x: b.x, y: b.y });
+  if (b.trail.length > 12) b.trail.shift();
+}
+function brickHpMax(br) { return br.steel ? "S" : String(br.hp + 1); }
+
+/* ---------- update ---------- */
+function update(dt) {
+  game.time += dt;
+  game.gridT += dt;
+  if (game.shake > 0) game.shake = Math.max(0, game.shake - dt * 14);
+  if (game.flash > 0) game.flash = Math.max(0, game.flash - dt);
+  if (slowTimer > 0) slowTimer = Math.max(0, slowTimer - dt);
+  if (paddle.expandTimer > 0) {
+    paddle.expandTimer -= dt;
+    if (paddle.expandTimer <= 0) paddle.w = PADDLE_W_BASE;
+  }
+
+  // partículas siempre
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += 220 * dt;
+  }
+  for (const br of bricks) if (br.pulse > 0) br.pulse -= dt;
+
+  if (game.state !== "playing") return;
+
+  // paddle: teclado
+  let px = paddle.x;
+  const speed = 720;
+  if (keys["ArrowLeft"] || keys["KeyA"]) px -= speed * dt;
+  if (keys["ArrowRight"] || keys["KeyD"]) px += speed * dt;
+  const usingKeys = keys["ArrowLeft"] || keys["ArrowRight"] || keys["KeyA"] || keys["KeyD"];
+  if (input.pointerActive && !usingKeys) {
+    // ratón/táctil: seguimiento suave hacia la posición del puntero
+    const d = input.pointerX - px;
+    if (Math.abs(d) > 1) px += d * Math.min(1, dt * 18);
+  }
+  const nx = Math.max(paddle.w / 2 + 4, Math.min(W - paddle.w / 2 - 4, px));
+  paddle.vx = (nx - paddle.x) / Math.max(dt, 0.001);
+  paddle.x = nx;
+
+  // bola servida pegada al paddle
+  if (game.serving) {
+    balls[0].x = paddle.x;
+    balls[0].y = PADDLE_Y - BALL_R - 2;
+    return;
+  }
+
+  const spd = ballSpeed();
+  for (const b of balls) setBallSpeed(b, spd);
+
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    updateBall(b, dt);
+    if (b.y > H + BALL_R * 2) {
+      balls.splice(i, 1);
+      if (balls.length === 0) loseLife();
+    }
+  }
+
+  // powerups
+  for (let i = powerups.length - 1; i >= 0; i--) {
+    const p = powerups[i];
+    p.y += p.vy * dt; p.spin += dt * 4;
+    if (p.y > H + 20) { powerups.splice(i, 1); continue; }
+    if (p.y + 10 >= PADDLE_Y && p.y - 10 <= PADDLE_Y + PADDLE_H &&
+        Math.abs(p.x - paddle.x) <= paddle.w / 2 + 10) {
+      applyPowerup(p.type);
+      powerups.splice(i, 1);
+    }
+  }
+
+  // nivel completado
+  const breakable = bricks.filter(b => !b.steel);
+  if (breakable.length === 0) {
+    game.state = "clear";
+    game.score += 500;
+    Audio8.clear();
+  }
+}
+
+function loseLife() {
+  game.lives--;
+  game.combo = 0;
+  game.shake = 12;
+  slowTimer = 0;
+  paddle.w = PADDLE_W_BASE; paddle.expandTimer = 0;
+  Audio8.lose();
+  spawnParticles(paddle.x, PADDLE_Y, PALETTE.magenta, 30);
+  if (game.lives <= 0) {
+    game.state = "over";
+    Audio8.over();
+    if (game.score > game.high) {
+      game.high = game.score;
+      try { localStorage.setItem("neon-breaker-high", String(game.high)); } catch (e) {}
+    }
+  } else {
+    serveBall();
+  }
+}
+
+/* ---------- render ---------- */
+function drawBackground() {
+  ctx.fillStyle = PALETTE.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // rejilla neón con líneas de escaneo
+  const t = game.gridT;
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = "rgba(0,240,255,0.10)";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= W; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 0; y <= H; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  // líneas de escaneo animadas
+  for (let i = 0; i < 3; i++) {
+    const y = ((t * (30 + i * 18)) % (H + 80)) - 40;
+    ctx.strokeStyle = i % 2 ? "rgba(255,0,212,0.16)" : "rgba(0,240,255,0.16)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  // barra superior del HUD
+  ctx.fillStyle = "rgba(0,240,255,0.06)";
+  ctx.fillRect(0, 0, W, 44);
+  ctx.strokeStyle = "rgba(0,240,255,0.35)";
+  ctx.beginPath(); ctx.moveTo(0, 44); ctx.lineTo(W, 44); ctx.stroke();
+}
+
+function drawHUD() {
+  ctx.font = "bold 15px 'Courier New', monospace";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.shadowColor = PALETTE.cyan; ctx.shadowBlur = 8;
+  ctx.textAlign = "left";
+  ctx.fillText("SCORE " + String(game.score).padStart(6, "0"), 14, 22);
+  ctx.fillStyle = PALETTE.magenta;
+  ctx.shadowColor = PALETTE.magenta;
+  ctx.textAlign = "center";
+  ctx.fillText("LV " + String(game.level + 1).padStart(2, "0"), W / 2, 22);
+  ctx.fillStyle = PALETTE.yellow;
+  ctx.shadowColor = PALETTE.yellow;
+  ctx.textAlign = "right";
+  ctx.fillText("HI " + String(game.high).padStart(6, "0"), W - 14, 22);
+  ctx.shadowBlur = 0;
+
+  // vidas como rombos neón
+  for (let i = 0; i < game.lives; i++) {
+    const x = 18 + i * 20, y = H - 16;
+    ctx.strokeStyle = PALETTE.green;
+    ctx.shadowColor = PALETTE.green; ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y);
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+
+  if (Audio8.muted) {
+    ctx.fillStyle = "rgba(255,255,255,0.4)";
+    ctx.textAlign = "right";
+    ctx.font = "12px 'Courier New', monospace";
+    ctx.fillText("MUTE [M]", W - 14, H - 16);
+  }
+}
+
+function drawBricks() {
+  for (const br of bricks) {
+    const color = BRICK_COLORS[br.steel ? "S" : brickHpMax(br)] || PALETTE.white;
+    const pulse = Math.max(0, br.pulse);
+    ctx.save();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10 + pulse * 30;
+    ctx.fillStyle = br.steel ? "rgba(136,146,170,0.25)" : hexA(color, 0.16 + pulse * 0.4);
+    roundRect(br.x, br.y, br.w, br.h, 3);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = br.steel ? 1.5 : 1.5 + pulse * 2;
+    roundRect(br.x, br.y, br.w, br.h, 3);
+    ctx.stroke();
+    // detalle interno: muesca estilo panel tech
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(br.x + 6, br.y + br.h - 5);
+    ctx.lineTo(br.x + br.w - 6, br.y + br.h - 5);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawPaddle() {
+  const x = paddle.x - paddle.w / 2, y = PADDLE_Y;
+  const cut = 8; // esquinas cortadas
+  ctx.save();
+  ctx.shadowColor = PALETTE.cyan; ctx.shadowBlur = 14;
+  const grad = ctx.createLinearGradient(x, y, x + paddle.w, y);
+  grad.addColorStop(0, "rgba(0,240,255,0.9)");
+  grad.addColorStop(0.5, "rgba(255,0,212,0.9)");
+  grad.addColorStop(1, "rgba(0,240,255,0.9)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y);
+  ctx.lineTo(x + paddle.w - cut, y);
+  ctx.lineTo(x + paddle.w, y + PADDLE_H / 2);
+  ctx.lineTo(x + paddle.w - cut, y + PADDLE_H);
+  ctx.lineTo(x + cut, y + PADDLE_H);
+  ctx.lineTo(x, y + PADDLE_H / 2);
+  ctx.closePath();
+  ctx.fill();
+  // núcleo blanco
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.fillRect(x + paddle.w / 2 - 14, y + PADDLE_H / 2 - 2, 28, 4);
+  ctx.restore();
+}
+
+function drawBalls() {
+  for (const b of balls) {
+    // estela
+    for (let i = 0; i < b.trail.length; i++) {
+      const t = b.trail[i], k = i / b.trail.length;
+      ctx.globalAlpha = k * 0.35;
+      ctx.fillStyle = PALETTE.cyan;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, BALL_R * k, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = slowTimer > 0 ? PALETTE.green : PALETTE.cyan;
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = PALETTE.white;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+function drawPowerups() {
+  for (const p of powerups) {
+    const c = p.type.color;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(Math.sin(p.spin) * 0.4);
+    ctx.shadowColor = c; ctx.shadowBlur = 12;
+    ctx.fillStyle = hexA(c, 0.2);
+    roundRect(-12, -10, 24, 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = c; ctx.lineWidth = 1.5;
+    roundRect(-12, -10, 24, 20, 4);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = c;
+    ctx.font = "bold 13px 'Courier New', monospace";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(p.type.label, 0, 1);
+    ctx.restore();
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function glitchText(text, x, y, size) {
+  ctx.font = "bold " + size + "px 'Courier New', monospace";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const j = Math.sin(game.time * 7) * 2;
+  ctx.fillStyle = PALETTE.magenta;
+  ctx.fillText(text, x - 3 + j * 0.5, y + 1);
+  ctx.fillStyle = PALETTE.cyan;
+  ctx.fillText(text, x + 3 - j * 0.5, y - 1);
+  ctx.fillStyle = PALETTE.white;
+  ctx.shadowColor = PALETTE.cyan; ctx.shadowBlur = 18;
+  ctx.fillText(text, x, y);
+  ctx.shadowBlur = 0;
+}
+
+function drawOverlayMenu() {
+  ctx.fillStyle = "rgba(5,2,10,0.82)";
+  ctx.fillRect(0, 0, W, H);
+  glitchText("NEON BREAKER", W / 2, 180, 52);
+  ctx.font = "16px 'Courier New', monospace";
+  ctx.textAlign = "center";
+  ctx.fillStyle = PALETTE.magenta;
+  ctx.fillText("// ARKANOID PROTOCOL v2.077 //", W / 2, 230);
+  ctx.fillStyle = "rgba(234,255,255,0.85)";
+  ctx.fillText("ESPACIO / CLIC  ·  INICIAR", W / 2, 320);
+  ctx.fillStyle = "rgba(0,240,255,0.8)";
+  ctx.fillText("←/→ o A/D · ratón · táctil: mover pala", W / 2, 360);
+  ctx.fillText("ESPACIO: lanzar   P: pausa   R: reiniciar   M: sonido", W / 2, 388);
+  ctx.fillStyle = PALETTE.yellow;
+  ctx.fillText("POWER-UPS:  E=pala+   M=multibola   S=cámara lenta   + =vida extra", W / 2, 440);
+  if (game.high > 0) {
+    ctx.fillStyle = PALETTE.green;
+    ctx.fillText("RÉCORD: " + game.high, W / 2, 480);
+  }
+  const blink = (game.time * 2 % 1) > 0.5;
+  if (blink) {
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText("▸ INSERT COIN ▸", W / 2, 530);
+  }
+}
+
+function drawOverlayPaused() {
+  ctx.fillStyle = "rgba(5,2,10,0.7)";
+  ctx.fillRect(0, 0, W, H);
+  glitchText("PAUSA", W / 2, H / 2 - 20, 44);
+  ctx.font = "15px 'Courier New', monospace";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(0,240,255,0.8)";
+  ctx.fillText("P para continuar", W / 2, H / 2 + 30);
+}
+
+function drawOverlayClear() {
+  ctx.fillStyle = "rgba(5,2,10,0.78)";
+  ctx.fillRect(0, 0, W, H);
+  glitchText("SECTOR DESPEJADO", W / 2, 220, 40);
+  ctx.font = "16px 'Courier New', monospace";
+  ctx.textAlign = "center";
+  ctx.fillStyle = PALETTE.green;
+  ctx.fillText("+500  ·  SCORE " + game.score, W / 2, 280);
+  const blink = (game.time * 2 % 1) > 0.5;
+  if (blink) {
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText("ESPACIO / CLIC → SIGUIENTE SECTOR", W / 2, 360);
+  }
+}
+
+function drawOverlayOver() {
+  ctx.fillStyle = "rgba(5,2,10,0.85)";
+  ctx.fillRect(0, 0, W, H);
+  glitchText("CONEXIÓN PERDIDA", W / 2, 200, 42);
+  ctx.font = "16px 'Courier New', monospace";
+  ctx.textAlign = "center";
+  ctx.fillStyle = PALETTE.magenta;
+  ctx.fillText("GAME OVER  ·  SCORE " + game.score, W / 2, 260);
+  if (game.score >= game.high && game.score > 0) {
+    ctx.fillStyle = PALETTE.yellow;
+    ctx.fillText("★ NUEVO RÉCORD ★", W / 2, 300);
+  }
+  const blink = (game.time * 2 % 1) > 0.5;
+  if (blink) {
+    ctx.fillStyle = PALETTE.cyan;
+    ctx.fillText("ESPACIO / CLIC → REINTENTAR", W / 2, 380);
+  }
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
+}
+
+function render() {
+  ctx.save();
+  if (game.shake > 0) {
+    ctx.translate(rnd(-game.shake, game.shake), rnd(-game.shake, game.shake));
+  }
+  drawBackground();
+  if (game.state !== "menu") {
+    drawBricks();
+    drawPowerups();
+    drawPaddle();
+    drawBalls();
+  }
+  drawParticles();
+  if (game.state !== "menu") drawHUD();
+  if (game.flash > 0) {
+    ctx.fillStyle = "rgba(255,255,255," + (game.flash * 2) + ")";
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+  ctx.restore();
+
+  if (game.state === "menu") drawOverlayMenu();
+  else if (game.state === "paused") drawOverlayPaused();
+  else if (game.state === "clear") drawOverlayClear();
+  else if (game.state === "over") drawOverlayOver();
+}
+
+/* ---------- bucle principal ---------- */
+let last = performance.now();
+function loop(now) {
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

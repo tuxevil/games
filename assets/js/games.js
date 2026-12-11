@@ -98,6 +98,23 @@ const GAMES = [
     playUrl: "./static/neon-pong.html",
     repoUrl: null,
   },
+  {
+    id: "neon-breaker",
+    name: "NEON BREAKER",
+    category: "static",
+    tagline: {
+      es: "Arkanoid cyberpunk: neón, power-ups y muros que caen con glitch.",
+      en: "Cyberpunk Arkanoid: neon, power-ups and walls that fall with glitch.",
+    },
+    desc: {
+      es: "Clon de Arkanoid con estética cyberpunk: ladrillos neón de 1-3 golpes, acero indestructible, power-ups (pala expandible, multibola, cámara lenta, vida extra), combos, niveles progresivos y sonidos sintetizados con Web Audio. Todo en un HTML autocontenido, sin dependencias.",
+      en: "Arkanoid clone with a cyberpunk look: neon 1-3 hit bricks, indestructible steel, power-ups (expanded paddle, multiball, slow motion, extra life), combos, progressive levels and Web Audio synth sounds. Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-breaker.html",
+    repoUrl: null,
+  },
 
   /* ---------- con servidor (dev local) ---------- */
   {
