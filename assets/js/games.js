@@ -149,6 +149,23 @@ const GAMES = [
     playUrl: "./static/neon-minesweeper.html",
     repoUrl: null,
   },
+  {
+    id: "neon-snake",
+    name: "NEON SNAKE",
+    category: "static",
+    tagline: {
+      es: "Snake cyberpunk: devora datos, crece y no te corroas a ti mismo.",
+      en: "Cyberpunk Snake: devour data, grow and don't corrode yourself.",
+    },
+    desc: {
+      es: "Clon de Snake con estética cyberpunk: serpiente neón con gradiente magenta→cian, datos (+1) y cores dorados (+5) que caducan, tres dificultades con obstáculos, velocidad progresiva, récord en localStorage, partículas, screen-shake, sonidos sintetizados con Web Audio y controles táctiles (swipe). Todo en un HTML autocontenido, sin dependencias.",
+      en: "Snake clone with a cyberpunk look: neon snake with magenta→cyan gradient, data (+1) and golden cores (+5) that expire, three difficulties with obstacles, progressive speed, localStorage record, particles, screen-shake, Web Audio synth sounds and touch controls (swipe). Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-snake.html",
+    repoUrl: null,
+  },
 
   /* ---------- con servidor (dev local) ---------- */
   {
