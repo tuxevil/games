@@ -115,6 +115,23 @@ const GAMES = [
     playUrl: "./static/neon-breaker.html",
     repoUrl: null,
   },
+  {
+    id: "neon-bomber",
+    name: "NEON BOMBER",
+    category: "static",
+    tagline: {
+      es: "Bomberman cyberpunk: bombas en cadena, power-ups y enemigos neón.",
+      en: "Cyberpunk Bomberman: chain-reaction bombs, power-ups and neon enemies.",
+    },
+    desc: {
+      es: "Clon de Bomberman con estética cyberpunk: mapa generativo con ladrillos destructibles, bombas en cadena, power-ups (bomba+, llama+, velocidad, escudo), cuatro tipos de enemigos con IA (drone, runner, wisp que atraviesa muros, hunter que te caza), sectores progresivos, vidas extra y sonidos sintetizados con Web Audio. Todo en un HTML autocontenido, sin dependencias.",
+      en: "Bomberman clone with a cyberpunk look: generative map with destructible blocks, chain-reaction bombs, power-ups (extra bomb, bigger blast, speed, shield), four AI enemy types (drone, runner, wall-phasing wisp, player-chasing hunter), progressive sectors, extra lives and Web Audio synth sounds. Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-bomber.html",
+    repoUrl: null,
+  },
 
   /* ---------- con servidor (dev local) ---------- */
   {
