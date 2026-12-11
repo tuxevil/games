@@ -81,6 +81,23 @@ const GAMES = [
     playUrl: "./static/cyber-invaders.html",
     repoUrl: null,
   },
+  {
+    id: "neon-pong",
+    name: "NEON PONG",
+    category: "static",
+    tagline: {
+      es: "Pong cyberpunk: neones, glitch y una CPU Daemon que no perdona.",
+      en: "Cyberpunk Pong: neon, glitch and a CPU Daemon that shows no mercy.",
+    },
+    desc: {
+      es: "Clon de Pong con estética cyberpunk: bola con estela, partículas, screen-shake, sonidos sintetizados con Web Audio y tres dificultades. La IA predice rebotes en las paredes. Primer a 7 gana. Todo en un HTML autocontenido, sin dependencias.",
+      en: "Pong clone with a cyberpunk look: trailing ball, particles, screen-shake, Web Audio synth sounds and three difficulties. The AI predicts wall bounces. First to 7 wins. Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-pong.html",
+    repoUrl: null,
+  },
 
   /* ---------- con servidor (dev local) ---------- */
   {
