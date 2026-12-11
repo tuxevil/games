@@ -65,9 +65,9 @@ const CELL_H = H / ROWS;                     // 25px
 const START_LEN = 4;
 
 const DIFFS = [
-  { name: "FÁCIL",   tick: 160, obstacles: 0,  coreChance: 0.30 },
-  { name: "NORMAL",  tick: 120, obstacles: 8,  coreChance: 0.25 },
-  { name: "EXPERTO", tick: 85,  obstacles: 18, coreChance: 0.20 },
+  { name: "FÁCIL",   tick: 175, obstacles: 0,  coreChance: 0.30 },
+  { name: "NORMAL",  tick: 140, obstacles: 8,  coreChance: 0.25 },
+  { name: "EXPERTO", tick: 100, obstacles: 18, coreChance: 0.20 },
 ];
 const TICK_MIN = 55;          // tick mínimo (ms)
 const TICK_STEP = 2.2;        // ms menos por dato
@@ -182,12 +182,16 @@ function spawnFood() {
 function spawnObstacles(n) {
   obstacles = [];
   const midX = Math.floor(COLS / 2);
+  const midY = Math.floor(ROWS / 2);
   let tries = 0;
   while (obstacles.length < n && tries < 1000) {
     tries++;
     const x = rand(COLS), y = rand(ROWS);
-    // no bloquear el centro inicial ni pegado a él
-    if (Math.abs(x - midX) < 4 && Math.abs(y - Math.floor(ROWS / 2)) < 3) continue;
+    // corridor de spawn: la fila inicial (cuerpo + avance hacia la derecha)
+    // nunca puede tener obstáculos — sin esto la serpiente moría al inicio
+    if (y === midY && x >= midX - START_LEN - 2 && x <= midX + 10) continue;
+    // zona central amplia alrededor del spawn
+    if (Math.abs(x - midX) < 4 && Math.abs(y - midY) < 3) continue;
     // evitar muros de más de 3 de largo contiguos (para que no quede innavegable)
     let runs = 0;
     for (let dx = -1; dx <= 1; dx++) {
@@ -205,7 +209,9 @@ function reset() {
   const midY = Math.floor(ROWS / 2);
   const midX = Math.floor(COLS / 2);
   snake = [];
-  for (let i = 0; i < START_LEN; i++) snake.push({ x: midX - i, y: midY });
+  // cabeza (último elemento) en midX, cuerpo extendiéndose hacia la
+  // izquierda — consistente con dir inicial {x:1, y:0}
+  for (let i = START_LEN - 1; i >= 0; i--) snake.push({ x: midX - i, y: midY });
   dir = { x: 1, y: 0 };
   nextDirQueue = [];
   food = null;
@@ -269,10 +275,12 @@ function step() {
 
   // colisión con muro
   if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) return die();
-  // colisión consigo mismo (la cola se mueve, salvo que coma)
+  // colisión consigo mismo. Al no comer, la cola se mueve y su celda
+  // antigua queda libre: se excluye el índice 0 en ese caso.
   const eating = food && nx === food.x && ny === food.y;
-  const bodyLimit = eating ? snake.length : snake.length - 1;
-  for (let i = 0; i < bodyLimit; i++) {
+  const startI = eating ? 0 : 1;
+  const endI = eating ? snake.length : snake.length - 1;
+  for (let i = startI; i < endI; i++) {
     if (snake[i].x === nx && snake[i].y === ny) return die();
   }
   // colisión con obstáculos
@@ -606,7 +614,7 @@ function drawPaused() {
 function drawDead() {
   ctx.fillStyle = "rgba(5,6,15,0.78)";
   ctx.fillRect(0, 0, W, H);
-  glitchText("SERVITE CORROMPIDO", W / 2, H / 2 - 90, 34, COLORS.danger, COLORS.magenta);
+  glitchText("SISTEMA CORROMPIDO", W / 2, H / 2 - 90, 34, COLORS.danger, COLORS.magenta);
   ctx.font = "bold 22px 'Courier New', monospace";
   ctx.textAlign = "center";
   ctx.fillStyle = COLORS.white;
