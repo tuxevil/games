@@ -132,6 +132,23 @@ const GAMES = [
     playUrl: "./static/neon-bomber.html",
     repoUrl: null,
   },
+  {
+    id: "neon-minesweeper",
+    name: "NEON MINESWEEPER",
+    category: "static",
+    tagline: {
+      es: "Busca minas cyberpunk: deduce, marca banderas y limpia el sector.",
+      en: "Cyberpunk Minesweeper: deduce, flag and clear the sector.",
+    },
+    desc: {
+      es: "Clon de Busca minas con estética cyberpunk: tres dificultades (9×9/10, 16×16/40, 30×16/99), primer click siempre seguro, flood-fill, chord (abrir vecindad con banderas), contador de minas, cronómetro y récords por dificultad en localStorage, sonidos sintetizados con Web Audio, partículas, screen-shake y controles táctiles (mantener para bandera). Todo en un HTML autocontenido, sin dependencias.",
+      en: "Minesweeper clone with a cyberpunk look: three difficulties (9×9/10, 16×16/40, 30×16/99), always-safe first click, flood-fill, chording, mine counter, timer and per-difficulty records in localStorage, Web Audio synth sounds, particles, screen-shake and touch controls (hold to flag). Everything in one self-contained HTML file, no dependencies.",
+    },
+    tags: ["Canvas 2D", "Vanilla JS", "Single-file"],
+    status: "live",
+    playUrl: "./static/neon-minesweeper.html",
+    repoUrl: null,
+  },
 
   /* ---------- con servidor (dev local) ---------- */
   {
