@@ -1,7 +1,7 @@
 /* Landing lógica: render de tarjetas, i18n, atajos, analítica. */
 
 (function main() {
-  const grid = document.getElementById("game-grid");
+  const grid = document.getElementById("games-container");
 
   /* ---------- tarjetas de juegos ---------- */
   function cardFor(game) {
